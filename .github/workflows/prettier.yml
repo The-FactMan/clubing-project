@@ -60,7 +60,7 @@ jobs:
           git config --global user.email "github-actions@github.com"
           git add .
           git diff --staged --quiet || git commit -m "Apply Prettier formatting"
-          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/KimGiJeong1101/clubing-project.git HEAD:${{ github.head_ref || github.ref_name }}
+          git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/The-FactMan/clubing-project.git HEAD:${{ github.head_ref || github.ref_name }}
 
       # PR 머지 후 main 브랜치로 푸시
       - name: Push to main branch after PR merge
