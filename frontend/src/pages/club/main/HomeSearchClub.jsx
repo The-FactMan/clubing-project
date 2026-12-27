@@ -5,7 +5,7 @@ const HomeSearchClub = ({ setSelectedSido, setSelectedSigoon, setSelectedDong, i
   const [results, setResults] = useState([]);
   const [initialized, setInitialized] = useState(false);
 
-  const apiKey = "286E5CAE-A8D1-3D02-AB4E-2DF927614303";
+  const apiKey = process.env.REACT_APP_KEY_API;
   const port = process.env.REACT_APP_ADDRESS_API;
 
   useEffect(() => {
