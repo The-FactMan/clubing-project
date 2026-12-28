@@ -30,8 +30,8 @@ backend/src/
 │   ├── chatroom.js       # 채팅방 생성/조회, 메시지 API
 │   ├── meetings.js       # 정기모임 CRUD, 참석 처리
 │   ├── users.js          # 회원 정보, 마이페이지
-│   ├── gallery.js        # 사진첩 이미지 CRUD
-│   └── board.js          # 게시판 글/투표 CRUD
+│   ├── galleries.js      # 사진첩 이미지 CRUD
+│   └── boards.js         # 게시판 글/투표 CRUD
 └── middleware/
     ├── auth.js           # JWT 검증 미들웨어
     └── clubRole.js       # 모임장·매니저 확인 미들웨어
