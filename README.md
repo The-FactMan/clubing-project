@@ -65,7 +65,7 @@ MongoDB (Mongoose)
 ## 프로젝트 구조
 
 ```
-clubing-project_git_ReF/
+clubing-project/
 ├── frontend/               # React 클라이언트
 │   ├── src/
 │   │   ├── components/     # 재사용 컴포넌트
@@ -99,14 +99,18 @@ clubing-project_git_ReF/
 ```bash
 # 1. 백엔드 실행
 cd backend
-npm install
-npm start          # http://localhost:4000
+npm ci
+cp .env.example .env   # 복사한 뒤 값 채우기
+npm start              # http://localhost:4000
 
 # 2. 프론트엔드 실행 (새 터미널)
 cd frontend
-npm install
-npm start          # http://localhost:3000
+npm ci
+cp .env.example .env   # 복사한 뒤 값 채우기
+npm start              # http://localhost:3000
 ```
+
+각 값의 뜻은 `backend/.env.example`과 `frontend/.env.example`에 적혀 있습니다. 메일 계정이 없으면 이메일 인증을, VWorld 키가 없으면 동네 검색을 쓸 수 없어 새로 가입할 수 없습니다.
 
 ---
 

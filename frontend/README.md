@@ -7,8 +7,9 @@ React 18 기반 프론트엔드 클라이언트입니다.
 ## 개발 환경 실행
 
 ```bash
-npm install
-npm start   # http://localhost:3000
+npm ci
+cp .env.example .env   # 복사한 뒤 값 채우기
+npm start              # http://localhost:3000
 ```
 
 ---
