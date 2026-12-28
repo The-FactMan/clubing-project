@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import axios from "axios";
+import axiosInstance from "../../utils/axios";
 import { CKEditor } from "@ckeditor/ckeditor5-react";
 import {
   DecoupledEditor,
@@ -87,7 +87,7 @@ export default function CKEditor5Editor({ onChange, content, setImage, readOnly 
           const data = new FormData();
           loader.file.then((file) => {
             data.append("file", file);
-            axios
+            axiosInstance
               .post("http://localhost:4000/clubs/boards/upload", data)
               .then((res) => {
                 setImage(res.data.filename); // 업로드된 이미지의 파일명 저장

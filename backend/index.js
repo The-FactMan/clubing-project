@@ -26,8 +26,10 @@ const io = socketIo(server, {
   cors: {
     origin: "http://localhost:3000", // 소켓 통신을 허용할 출처
     methods: ["GET", "POST"], // 허용할 HTTP 메소드
+    credentials: true, // 로그인 쿠키로 누구인지 확인한다
   },
 });
+io.engine.use(cookieParser());
 
 // body-parser 대신 아래 코드로 교체
 app.use(express.json()); // JSON 파싱

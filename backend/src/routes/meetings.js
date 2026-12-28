@@ -7,6 +7,8 @@ const path = require("path"); // path 모듈을 불러옵니다.
 const fs = require("fs");
 const { v4: uuidv4 } = require("uuid"); // uuid v4 방식 사용
 const User = require("../models/User");
+const Club = require("../models/Club");
+const { isClubAdmin } = require("../middleware/clubRole");
 
 router.use("/meetings", express.static(path.join(__dirname, "meetings")));
 
@@ -32,6 +34,13 @@ const upload = multer({ storage: storage });
 
 router.post("/create", auth, upload.single("img"), async (req, res, next) => {
   try {
+    // 모임 번호가 사진과 함께 와서 업로드 뒤에야 확인할 수 있다. 거부하면 올라온 사진도 지운다
+    const club = await Club.findById(req.body.clubNumber);
+    if (!club || !isClubAdmin(club, req.user.email)) {
+      if (req.file) await fs.promises.unlink(req.file.path);
+      return res.status(403).json({ error: "모임장만 정기모임을 만들 수 있습니다." });
+    }
+
     // Meeting 인스턴스 생성
     const meeting = new Meeting(req.body);
     meeting.img = req.file.destination + req.file.filename;
@@ -140,14 +149,18 @@ router.post("/join/:meetingId", auth, async (req, res, next) => {
   }
 });
 
-router.get("/delete/:id", async (req, res, next) => {
+router.delete("/delete/:id", auth, async (req, res, next) => {
   try {
-    const meeting = await Meeting.findByIdAndDelete({ _id: req.params.id });
-    if (meeting) {
-      return res.sendStatus(200).json(true);
-    } else {
-      return res.sendStatus(404).json(false);
+    const meeting = await Meeting.findById(req.params.id);
+    if (!meeting) {
+      return res.status(404).json({ error: "정기모임을 찾을 수 없습니다." });
     }
+    const club = await Club.findById(meeting.clubNumber);
+    if (!club || !isClubAdmin(club, req.user.email)) {
+      return res.status(403).json({ error: "모임장만 정기모임을 삭제할 수 있습니다." });
+    }
+    await meeting.deleteOne();
+    return res.sendStatus(200);
   } catch (error) {
     next(error);
   }

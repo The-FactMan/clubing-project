@@ -3,6 +3,7 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const sharp = require("sharp");
+const auth = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -71,7 +72,7 @@ const upload = multer({
 });
 
 // 업로드된 파일을 처리하고 썸네일을 생성하는 엔드포인트
-router.post("/upload", upload.array("files", 20), async (req, res) => {
+router.post("/upload", auth, upload.array("files", 20), async (req, res) => {
   try {
     console.log("업로드 통신이 안되나");
     // 업로드된 파일 정보 가져오기

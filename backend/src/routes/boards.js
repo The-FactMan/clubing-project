@@ -46,8 +46,40 @@ const upload = multer({
   },
 });
 
+// 글과 투표는 작성자 본인만 고치거나 지울 수 있다
+const requireAuthor = async (req, res, next) => {
+  try {
+    const board = await Board.findById(req.params.id);
+    if (!board) {
+      return res.status(404).json({ error: "글을 찾을 수 없습니다." });
+    }
+    if (board.author !== req.user.email) {
+      return res.status(403).json({ error: "작성자만 할 수 있습니다." });
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+// 요청 본문의 모임 번호로 모임을 찾아 회원인지 확인한다
+const requireMember = async (req, res, next) => {
+  try {
+    const club = await Club.findById(req.body.clubNumber);
+    if (!club) {
+      return res.status(404).json({ error: "클럽을 찾을 수 없습니다." });
+    }
+    if (!club.members.includes(req.user.email)) {
+      return res.status(403).json({ error: "이 클럽의 멤버가 아닙니다." });
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Routes
-router.post("/upload", upload.single("file"), (req, res) => {
+router.post("/upload", auth, upload.single("file"), (req, res) => {
   res.status(200).json(req.file);
 });
 
@@ -61,19 +93,9 @@ router.get("/image/:filename", (req, res) => {
   }
 });
 
-router.post("/posts", async (req, res) => {
-  const { clubNumber, create_at, author, title, category, content } = req.body;
-
-  // 클럽 확인
-  const club = await Club.findById(clubNumber);
-  if (!club) {
-    return res.status(404).json({ error: "클럽을 찾을 수 없습니다." });
-  }
-
-  // 멤버 확인
-  if (!club.members.includes(author)) {
-    return res.status(403).json({ error: "이 클럽의 멤버가 아닙니다." });
-  }
+router.post("/posts", auth, requireMember, async (req, res) => {
+  const { clubNumber, create_at, title, category, content } = req.body;
+  const author = req.user.email;
 
   if (!content) {
     return res.status(400).send("Title and Content are required");
@@ -112,7 +134,7 @@ router.get("/posts/:id", async (req, res) => {
   }
 });
 
-router.put("/posts/:id", async (req, res) => {
+router.put("/posts/:id", auth, requireAuthor, async (req, res) => {
   const { id } = req.params;
   const { title, category, content } = req.body;
   try {
@@ -127,7 +149,7 @@ router.put("/posts/:id", async (req, res) => {
   }
 });
 
-router.delete("/posts/:id", async (req, res) => {
+router.delete("/posts/:id", auth, requireAuthor, async (req, res) => {
   const { id } = req.params;
   try {
     const post = await Board.findByIdAndDelete(id);
@@ -197,19 +219,9 @@ router.get("/all", async (req, res) => {
   }
 });
 
-router.post("/votes", async (req, res) => {
-  const { clubNumber, create_at, author, title, category, options, allowMultiple, anonymous, endTime } = req.body;
-
-  // 클럽 확인
-  const club = await Club.findById(clubNumber);
-  if (!club) {
-    return res.status(404).json({ error: "클럽을 찾을 수 없습니다." });
-  }
-
-  // 멤버 확인
-  if (!club.members.includes(author)) {
-    return res.status(403).json({ error: "이 클럽의 멤버가 아닙니다." });
-  }
+router.post("/votes", auth, requireMember, async (req, res) => {
+  const { clubNumber, create_at, title, category, options, allowMultiple, anonymous, endTime } = req.body;
+  const author = req.user.email;
 
   if (!title || !options || options.length === 0 || !endTime) {
     return res.status(400).json({ error: "필수 필드가 누락되었습니다." });
@@ -274,9 +286,10 @@ router.get("/votes/:id/summary", async (req, res) => {
 });
 
 // 이 부분 수정 필요
-router.post("/votes/:id/vote", async (req, res) => {
+router.post("/votes/:id/vote", auth, async (req, res) => {
   const { id } = req.params;
-  const { option, email } = req.body;
+  const { option } = req.body;
+  const { email } = req.user;
 
   try {
     const board = await Board.findById(id);
@@ -323,9 +336,10 @@ router.post("/votes/:id/vote", async (req, res) => {
 });
 
 // 이거 투표 한 사람 삭제
-router.put("/votes/:id", async (req, res) => {
+router.put("/votes/:id", auth, async (req, res) => {
   const { id } = req.params;
-  const { option, email } = req.body;
+  const { option } = req.body;
+  const { email } = req.user;
 
   try {
     // 투표 ID로 투표 보드 찾기
@@ -359,7 +373,7 @@ router.put("/votes/:id", async (req, res) => {
 });
 
 // DELETE /api/votes/:id  ->이건 라우터 쓰는 버전
-router.delete("/votes/:id", async (req, res) => {
+router.delete("/votes/:id", auth, requireAuthor, async (req, res) => {
   try {
     const board = await Board.findByIdAndDelete(req.params.id);
     if (!board) {

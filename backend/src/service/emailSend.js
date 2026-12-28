@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const nodemailer = require("nodemailer"); // Nodemailer를 사용해 이메일 전송
 const AuthCode = require("../models/authCodes");
 const emailTemplate = require("./emailTemplate");
@@ -21,26 +22,23 @@ const smtpTransport = nodemailer.createTransport({
   },
 });
 
-// 주어진 범위 내에서 임의의 정수 생성
-const generateRandomNumber = (min, max) => {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-};
-
-// 임의의 9자리 문자열 생성
-const generateCodeId = () => {
-  return Math.random().toString(36).substr(2, 9);
-};
-
 // 이메일을 통해 인증번호를 전송하는 함수
 exports.sendAuthEmail = async (req, res) => {
-  const codeId = generateCodeId(); // 고유한 인증 코드 ID 생성
-  const number = generateRandomNumber(111111, 999999); // 인증번호 생성
+  const codeId = crypto.randomUUID(); // 고유한 인증 코드 ID 생성
+  const number = crypto.randomInt(111111, 1000000); // 인증번호 생성
   const { email } = req.body; // 요청 본문에서 이메일 주소 가져오기
+
+  if (typeof email !== "string") {
+    return res.status(400).json({ ok: false, msg: "이메일을 입력해 주세요." });
+  }
 
   const expires = Date.now() + 3 * 60 * 1000; // 3분 후 만료
   const now = Date.now();
 
   try {
+    // 다시 받으면 이전 인증번호는 쓸 수 없게 한다
+    await AuthCode.deleteMany({ email });
+
     // 새로운 인증 코드 데이터 삽입
     const authCode = new AuthCode({
       email,
@@ -64,7 +62,7 @@ exports.sendAuthEmail = async (req, res) => {
     };
 
     await smtpTransport.sendMail(mailOptions);
-    res.json({ ok: true, codeId, authNum: number }); // 응답에 새 인증 코드와 번호 포함
+    res.json({ ok: true, codeId }); // 인증번호는 메일로만 알린다
   } catch (err) {
     console.error("메일 전송 오류:", err);
     res.status(500).json({ ok: false, msg: "메일 전송에 실패하였습니다.", error: err.message }); // 500 상태 코드로 수정

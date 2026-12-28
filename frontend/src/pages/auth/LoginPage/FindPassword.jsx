@@ -104,15 +104,16 @@ const FindPasswordPage = ({ open, onClose }) => {
         setVerifyError(res.data.msg);
         showToast("인증에 실패하였습니다.", false);
       }
-    } catch {
-      setVerifyError("인증번호가 틀렸습니다.");
-      showToast("인증번호가 틀렸습니다.", false);
+    } catch (e) {
+      const msg = e.response?.data?.msg || "인증 중 오류가 발생했습니다.";
+      setVerifyError(msg);
+      showToast(msg, false);
     }
   };
 
   const onSubmit = async (data) => {
     try {
-      const res = await axios.post(`${apiUrl}/users/change-password`, { email: data.email, newPassword: data.newPassword });
+      const res = await axios.post(`${apiUrl}/users/change-password`, { email: data.email, codeId, newPassword: data.newPassword });
       if (res.data.ok) {
         showToast("비밀번호가 성공적으로 변경되었습니다.");
         setTimeout(() => {
@@ -122,8 +123,8 @@ const FindPasswordPage = ({ open, onClose }) => {
       } else {
         setPasswordError("비밀번호 변경 중 오류가 발생했습니다.");
       }
-    } catch {
-      setPasswordError("비밀번호 변경 중 오류가 발생했습니다.");
+    } catch (e) {
+      setPasswordError(e.response?.data?.msg || "비밀번호 변경 중 오류가 발생했습니다.");
     }
   };
 

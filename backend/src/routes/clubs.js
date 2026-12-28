@@ -8,6 +8,11 @@ const path = require("path"); // path 모듈을 불러옵니다.
 const fs = require("fs");
 const { v4: uuidv4 } = require("uuid"); // uuid v4 방식 사용
 const User = require("../models/User");
+const { requireClubAdmin, requireClubStaff } = require("../middleware/clubRole");
+const pick = require("../util/pick");
+
+// 사진을 같이 보내는 수정 화면은 지역을 "region.city"처럼 나눠 보낸다
+const UPDATE_FIELDS = ["mainCategory", "subCategory", "title", "subTitle", "content", "maxMember", "region", "region.city", "region.district", "region.neighborhood"];
 
 // ======================================연코드=========================================================================
 router.get("/card", async (req, res, next) => {
@@ -217,7 +222,7 @@ router.get("/read2/:id", async (req, res, next) => {
   }
 });
 
-router.delete("/delete/:id", auth, async (req, res, next) => {
+router.delete("/delete/:id", auth, requireClubAdmin, async (req, res, next) => {
   try {
     const clubs = await Club.findByIdAndDelete({ _id: req.params.id });
 
@@ -234,15 +239,16 @@ router.delete("/delete/:id", auth, async (req, res, next) => {
   }
 });
 
-router.post("/update/:clubNumber", auth, upload.single("img"), async (req, res, next) => {
+router.post("/update/:clubNumber", auth, requireClubAdmin, upload.single("img"), async (req, res, next) => {
   try {
+    const updateData = pick(req.body, UPDATE_FIELDS);
     if (req.file) {
-      req.body.img = req.file.destination + req.file.filename;
+      updateData.img = req.file.destination + req.file.filename;
     }
 
     const updatedClub = await Club.findByIdAndUpdate(
       req.params.clubNumber,
-      req.body,
+      updateData,
       { new: true }, // 업데이트 후 새 객체를 반환
     );
     return res.sendStatus(200);
@@ -251,11 +257,11 @@ router.post("/update/:clubNumber", auth, upload.single("img"), async (req, res, 
   }
 });
 
-router.post("/update2/:clubNumber", auth, async (req, res, next) => {
+router.post("/update2/:clubNumber", auth, requireClubAdmin, async (req, res, next) => {
   try {
     const updatedClub = await Club.findByIdAndUpdate(
       req.params.clubNumber,
-      req.body,
+      pick(req.body, UPDATE_FIELDS),
       { new: true }, // 업데이트 후 새 객체를 반환
     );
     return res.sendStatus(200);
@@ -287,6 +293,10 @@ router.post("/cencellMember/:clubNumber", auth, async (req, res, next) => {
   try {
     const clubs = await Club.findById({ _id: req.params.clubNumber });
     const memberIndex = clubs.members.indexOf(req.user.email);
+    // 회원이 아니면 -1이 되어 아래 splice가 마지막 회원을 지운다
+    if (memberIndex === -1) {
+      return res.status(400).json({ error: "이 모임의 회원이 아닙니다." });
+    }
 
     //유저에서 클럽
     const user = await User.findOne({ email: req.user.email });
@@ -329,10 +339,14 @@ router.post("/membersInfo", async (req, res, next) => {
     next(error);
   }
 });
-router.post("/deleteMember/:nickName/:clubNumber", async (req, res, next) => {
+router.post("/deleteMember/:nickName/:clubNumber", auth, requireClubStaff, async (req, res, next) => {
   try {
-    let club = await Club.findById(req.params.clubNumber);
+    const club = req.club;
     const userinfo = await User.findOne({ nickName: req.params.nickName });
+
+    if (userinfo.email === club.admin) {
+      return res.status(400).json({ error: "모임장은 추방할 수 없습니다." });
+    }
 
     const indexToRemove = club.members.indexOf(userinfo.email);
     if (indexToRemove !== -1) {
@@ -347,9 +361,9 @@ router.post("/deleteMember/:nickName/:clubNumber", async (req, res, next) => {
   }
 });
 
-router.post("/mandateManager/:nickName/:clubNumber", async (req, res, next) => {
+router.post("/mandateManager/:nickName/:clubNumber", auth, requireClubAdmin, async (req, res, next) => {
   try {
-    let club = await Club.findById(req.params.clubNumber);
+    const club = req.club;
     const userinfo = await User.findOne({ nickName: req.params.nickName });
     if (club.manager) {
       if (club.manager.includes(userinfo.email)) {
@@ -426,19 +440,10 @@ router.post("/removeWish/:clubNumber", auth, async (req, res, next) => {
 //=============================================================================================================================
 
 //초대하기
-router.post("/invite/:clubNumber", auth, async (req, res, next) => {
-  console.log("클럽 번호:", req.params.clubNumber);
-  console.log("초대할 이메일:", req.body.email);
-
+router.post("/invite/:clubNumber", auth, requireClubAdmin, async (req, res, next) => {
   try {
-    const user = req.user;
-    if (!user) {
-      return res.status(404).json({ error: "사용자를 찾을 수 없습니다." });
-    }
-
-    const club = await Club.findById(req.params.clubNumber);
-    if (!club) {
-      return res.status(404).json({ error: "클럽을 찾을 수 없습니다." });
+    if (typeof req.body.email !== "string") {
+      return res.status(400).json({ error: "초대할 이메일이 필요합니다." });
     }
 
     // 유저의 초대 목록에 클럽 ID 추가

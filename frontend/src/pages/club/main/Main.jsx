@@ -141,9 +141,13 @@ const Main = () => {
   };
 
   const deleteMeeting = async (meetingId) => {
-    await fetch(`http://localhost:4000/meetings/delete/${meetingId}`);
-    showSnack("정기모임이 삭제되었습니다.");
-    refreshMeetings();
+    try {
+      await axiosInstance.delete(`/meetings/delete/${meetingId}`);
+      showSnack("정기모임이 삭제되었습니다.");
+      refreshMeetings();
+    } catch (error) {
+      showSnack(error.response?.data?.error || "정기모임 삭제에 실패했습니다.");
+    }
   };
 
   const meetingJoin = (meetingId) => {

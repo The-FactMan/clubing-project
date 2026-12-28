@@ -68,7 +68,8 @@ router.post("/:clubNumber/images", auth, upload, async (req, res) => {
     const { originPath, thumbnailPath } = createDailyFolder();
     const files = req.files;
     const { clubNumber } = req.params;
-    const { writer, title, content } = req.body;
+    const { title, content } = req.body;
+    const writer = req.user.email;
 
     const club = await Club.findById(clubNumber);
     if (!club) {
@@ -125,7 +126,8 @@ router.post("/:clubNumber/images", auth, upload, async (req, res) => {
 router.put("/:clubNumber/images/:id", auth, upload, async (req, res) => {
   try {
     const { clubNumber, id } = req.params;
-    const { writer, title, content, sortedImages } = req.body;
+    const { title, content, sortedImages } = req.body;
+    const writer = req.user.email;
 
     const gallery = await Gallery.findOne({ _id: id, clubNumber });
     const club = await Club.findById(clubNumber);
@@ -145,18 +147,16 @@ router.put("/:clubNumber/images/:id", auth, upload, async (req, res) => {
     if (sortedImages) {
       const parsedImages = JSON.parse(sortedImages);
 
-      newOriginImages = parsedImages.map((img) => {
-        const relativeUrl = img.url.replace("http://localhost:4000/", "");
-        return relativeUrl.replace(/\//g, path.sep);
-      });
+      // 이 글에 이미 있던 사진만 받는다. 보낸 경로를 그대로 저장하면 글을 지울 때 서버의 다른 파일까지 지울 수 있다
+      const toUrlPath = (filePath) => filePath.replace(/\\/g, "/");
+      const existingPaths = gallery.origin_images.map(toUrlPath);
+      const indexes = parsedImages.map((img) => existingPaths.indexOf(toUrlPath(String(img.url).replace("http://localhost:4000/", ""))));
+      if (indexes.includes(-1)) {
+        return res.status(400).json({ error: "이 글에 없는 이미지가 포함되어 있습니다." });
+      }
 
-      newThumbnailImages = parsedImages.map((img) => {
-        const relativeUrl = img.url.replace("http://localhost:4000/", "");
-        return relativeUrl
-          .replace("origin_img", "thumbnail_img")
-          .replace(/(\/|\\)([^/\\]+)$/, `$1thumbnail_$2`)
-          .replace(/\//g, path.sep);
-      });
+      newOriginImages = indexes.map((index) => gallery.origin_images[index]);
+      newThumbnailImages = indexes.map((index) => gallery.thumbnail_images[index]);
     }
 
     // 새로 업로드된 파일 처리
@@ -242,9 +242,9 @@ router.get("/:clubNumber/images/:id", async (req, res) => {
 });
 // 클럽별 이미지 삭제 라우트
 router.delete("/:clubNumber/images", auth, async (req, res) => {
-  const { imageIds, writer } = req.body;
+  const { imageIds } = req.body;
+  const writer = req.user.email;
   const { clubNumber } = req.params;
-  console.log("권한 있는사람 : ", writer);
 
   if (!imageIds || !Array.isArray(imageIds) || imageIds.length === 0) {
     return res.status(400).json({ error: "삭제할 이미지를 선택 후에 선택삭제를 눌러주세요" });
@@ -304,8 +304,7 @@ router.delete("/:clubNumber/images", auth, async (req, res) => {
 // 클럽별 전체 이미지 삭제 라우트
 router.delete("/:clubNumber/images/all", auth, async (req, res) => {
   const { clubNumber } = req.params;
-  const { writer } = req.body;
-  console.log("권한 있는사람 : ", writer);
+  const writer = req.user.email;
 
   try {
     const club = await Club.findById(clubNumber);

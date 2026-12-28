@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
+import axiosInstance from "../../../utils/axios";
 import { useSelector } from "react-redux";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, useLocation } from "react-router-dom";
@@ -54,7 +55,7 @@ const ReadVote = ({ voteId, onDelete }) => {
 
   const { mutate: deleteVote } = useMutation({
     mutationFn: async () => {
-      await axios.delete(`http://localhost:4000/clubs/boards/votes/${id}`);
+      await axiosInstance.delete(`http://localhost:4000/clubs/boards/votes/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries(["posts"]);
@@ -76,7 +77,7 @@ const ReadVote = ({ voteId, onDelete }) => {
   const handleVote = async () => {
     if (selectedOption && !hasVoted) {
       try {
-        await axios.post(`http://localhost:4000/clubs/boards/votes/${id}/vote`, { option: selectedOption, email });
+        await axiosInstance.post(`http://localhost:4000/clubs/boards/votes/${id}/vote`, { option: selectedOption, email });
         setHasVoted(true);
         setVotedOptions([...votedOptions, selectedOption]);
 
@@ -111,7 +112,7 @@ const ReadVote = ({ voteId, onDelete }) => {
   const handleRemoveVote = async () => {
     if (selectedOption && hasVoted) {
       try {
-        await axios.put(`http://localhost:4000/clubs/boards/votes/${id}`, {
+        await axiosInstance.put(`http://localhost:4000/clubs/boards/votes/${id}`, {
           option: selectedOption,
           email,
         });

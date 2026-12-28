@@ -2,6 +2,8 @@ const express = require("express");
 const User = require("../models/User");
 const MyMessage = require("../models/MyMessage");
 const RecentVisit = require("../models/RecentVisit");
+const AuthCode = require("../models/authCodes");
+const Club = require("../models/Club");
 const router = express.Router();
 const jwt = require("jsonwebtoken");
 //const sessionAuth = require('../middleware/sessionAuth');
@@ -12,6 +14,29 @@ const sharp = require("sharp");
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
+const pick = require("../util/pick");
+
+const REGISTER_FIELDS = ["registrationMethod", "email", "password", "name", "nickName", "age", "gender", "profilePic", "homeLocation", "interestLocation", "workplace", "category", "job", "phone", "termsAccepted", "privacyAccepted", "marketingAccepted"];
+const UPDATE_FIELDS = ["name", "nickName", "age", "gender", "category", "job", "phone", "marketingAccepted"];
+const PASSWORD_MIN_LENGTH = 8;
+
+// 객체를 보내면 조회 조건({ $ne: null } 등)으로 쓰일 수 있어 문자열만 받는다
+const requireStrings =
+  (...fields) =>
+  (req, res, next) => {
+    if (fields.some((field) => typeof req.body[field] !== "string")) {
+      return res.status(400).json({ ok: false, message: "잘못된 요청입니다.", msg: "잘못된 요청입니다." });
+    }
+    next();
+  };
+
+// 주소의 이메일이 로그인한 본인일 때만 통과시킨다
+const requireSelf = (req, res, next) => {
+  if (req.params.email !== req.user.email) {
+    return res.status(403).json({ error: "본인의 정보만 볼 수 있습니다." });
+  }
+  next();
+};
 
 //sns
 const passport = require("passport");
@@ -36,7 +61,7 @@ router.get("/auth", auth, async (req, res, next) => {
 });
 
 // Email Check Route
-router.post("/check-nickname", async (req, res) => {
+router.post("/check-nickname", requireStrings("nickName"), async (req, res) => {
   const { nickName } = req.body;
   try {
     // 이메일이 데이터베이스에 존재하는지 확인
@@ -59,7 +84,7 @@ router.post("/email-auth", sendAuthEmail);
 router.post("/verifyAuth", verifyAuthCode);
 
 // 닉네임 Check Route
-router.post("/check-email", async (req, res) => {
+router.post("/check-email", requireStrings("email"), async (req, res) => {
   const { email } = req.body;
   try {
     // 이메일이 데이터베이스에 존재하는지 확인
@@ -78,7 +103,7 @@ router.post("/check-email", async (req, res) => {
 
 router.post("/register", async (req, res, next) => {
   try {
-    const user = new User(req.body);
+    const user = new User(pick(req.body, REGISTER_FIELDS));
     await user.save();
     return res.sendStatus(200);
   } catch (error) {
@@ -86,7 +111,7 @@ router.post("/register", async (req, res, next) => {
   }
 });
 
-router.post("/login", async (req, res, next) => {
+router.post("/login", requireStrings("email", "password"), async (req, res, next) => {
   try {
     // 이메일 확인
     const user = await User.findOne({ email: req.body.email });
@@ -191,10 +216,6 @@ router.post("/logout", (req, res, next) => {
       sameSite: "Strict", // CSRF 공격 방지
     });
 
-    // 로그 출력
-    console.log("AccessToken 쿠키 삭제:", req.cookies.accessToken); // null이어야 함
-    console.log("RefreshToken 쿠키 삭제:", req.cookies.refreshToken); // null이어야 함
-
     // 로그아웃 성공 응답
     return res.sendStatus(200);
   } catch (error) {
@@ -252,7 +273,7 @@ router.put("/myPage/update", auth, async (req, res, next) => {
       return res.status(404).json({ error: "사용자를 찾을 수 없습니다." });
     }
 
-    const updateData = req.body;
+    const updateData = pick(req.body, UPDATE_FIELDS);
 
     // 비밀번호를 업데이트할 때는 user.save()를 사용해야 합니다.
     // 사용자의 기존 정보를 로드한 후, 새로운 정보를 적용하고 저장합니다.
@@ -264,6 +285,32 @@ router.put("/myPage/update", auth, async (req, res, next) => {
     return res.json(updatedUser);
   } catch (error) {
     // 에러가 발생했을 경우 처리
+    next(error);
+  }
+});
+
+// 마이페이지에서 비밀번호 변경
+router.put("/myPage/password", auth, requireStrings("currentPassword", "newPassword"), async (req, res, next) => {
+  try {
+    const user = req.user;
+    const { currentPassword, newPassword } = req.body;
+
+    if (!user.password) {
+      return res.status(400).json({ ok: false, msg: "카카오로 가입한 회원은 비밀번호가 없습니다." });
+    }
+    // 401로 답하면 화면이 로그인 만료로 보고 로그인 페이지로 보내므로 400으로 답한다
+    if (!(await user.comparePassword(currentPassword))) {
+      return res.status(400).json({ ok: false, msg: "현재 비밀번호가 맞지 않습니다." });
+    }
+    if (newPassword.length < PASSWORD_MIN_LENGTH) {
+      return res.status(400).json({ ok: false, msg: "비밀번호는 8자 이상이어야 합니다." });
+    }
+
+    user.password = newPassword;
+    await user.save();
+
+    return res.json({ ok: true, msg: "비밀번호가 변경되었습니다." });
+  } catch (error) {
     next(error);
   }
 });
@@ -414,8 +461,14 @@ router.delete("/profile/image_del", auth, async (req, res) => {
 });
 ////////////////////////////////////////////////// 이미지 삭제 ////////////////////////////////////////////////// 이미지 삭제////////////////////////////////////////////////// 이미지 삭제
 
+// 앞 네 글자만 남기고 가린다
+const maskEmail = (email) => {
+  const [local, domain] = email.split("@");
+  return `${local.slice(0, 4)}****@${domain}`;
+};
+
 // 전화번호로 이메일 조회
-router.post("/findEmail", async (req, res) => {
+router.post("/findEmail", requireStrings("phone"), async (req, res) => {
   const { phone } = req.body;
   try {
     // 전화번호로 사용자 검색
@@ -425,8 +478,8 @@ router.post("/findEmail", async (req, res) => {
       return res.status(404).json({ message: "해당 전화번호로 등록된 이메일이 없습니다." });
     }
 
-    // 이메일 반환
-    return res.status(200).json({ email: user.email });
+    // 전화번호만 알면 누구나 조회할 수 있어 가려서 반환
+    return res.status(200).json({ email: maskEmail(user.email) });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: "서버 오류" });
@@ -434,7 +487,7 @@ router.post("/findEmail", async (req, res) => {
 });
 
 ///로그인 창에서 이메잉로 인증 후 비번 변경
-router.post("/validate-email", async (req, res) => {
+router.post("/validate-email", requireStrings("email"), async (req, res) => {
   const { email } = req.body;
   try {
     // 이메일이 데이터베이스에 존재하는지 확인
@@ -451,13 +504,18 @@ router.post("/validate-email", async (req, res) => {
 });
 
 // 이메일로 인증 받은 후 비밀번호 변경
-router.post("/change-password", async (req, res) => {
+router.post("/change-password", requireStrings("email", "codeId", "newPassword"), async (req, res) => {
   try {
-    const { email, newPassword } = req.body;
+    const { email, codeId, newPassword } = req.body;
 
-    // 필수 데이터 확인
-    if (!email || !newPassword) {
-      return res.status(400).json({ ok: false, msg: "필요한 데이터가 누락되었습니다." });
+    if (newPassword.length < PASSWORD_MIN_LENGTH) {
+      return res.status(400).json({ ok: false, msg: "비밀번호는 8자 이상이어야 합니다." });
+    }
+
+    // 메일 인증을 마친 요청인지 확인하고, 같은 인증으로 두 번 바꾸지 못하게 바로 지운다
+    const authCode = await AuthCode.findOneAndDelete({ email, codeId, verified: true, expires: { $gt: new Date() } });
+    if (!authCode) {
+      return res.status(403).json({ ok: false, msg: "이메일 인증을 다시 해 주세요." });
     }
 
     // 사용자 조회
@@ -535,21 +593,10 @@ router.get("/email/:email", async (req, res) => {
   }
 });
 
-router.post("/update-location", async (req, res) => {
+router.post("/update-location", auth, async (req, res) => {
   try {
     const { homeLocation, workplace, interestLocation } = req.body;
-    const { email } = req.body; // 인증된 사용자의 이메일을 가져옵니다.
-
-    // 필수 데이터 확인
-    if (!email) {
-      return res.status(400).json({ ok: false, msg: "이메일이 누락되었습니다." });
-    }
-
-    // 사용자 조회
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(404).json({ ok: false, msg: "사용자를 찾을 수 없습니다." });
-    }
+    const user = req.user;
 
     // 위치 정보가 요청된 경우에만 업데이트
     if (homeLocation && (homeLocation.city || homeLocation.district || homeLocation.neighborhood)) {
@@ -594,7 +641,7 @@ router.post("/reject-invite", auth, async (req, res) => {
 });
 
 // 유저 ID로 메시지 조회
-router.get("/messages/:email", async (req, res) => {
+router.get("/messages/:email", auth, requireSelf, async (req, res) => {
   try {
     const messages = await MyMessage.find({ recipient: req.params.email }).sort({ date: -1 }); // 내림차순으로 정렬 (가장 최근 메시지 먼저)
     res.status(200).json(messages);
@@ -604,7 +651,7 @@ router.get("/messages/:email", async (req, res) => {
 });
 
 // Express 서버 측 라우트 예시
-router.get("/messages/counts/:email", async (req, res) => {
+router.get("/messages/counts/:email", auth, requireSelf, async (req, res) => {
   try {
     const readCount = await MyMessage.countDocuments({ recipient: req.params.email, isRead: true });
     const unreadCount = await MyMessage.countDocuments({ recipient: req.params.email, isRead: false });
@@ -619,7 +666,7 @@ router.get("/messages/counts/:email", async (req, res) => {
 });
 
 // 유저 ID로 읽지 않은 메시지 조회
-router.get("/messages/:email/false", async (req, res) => {
+router.get("/messages/:email/false", auth, requireSelf, async (req, res) => {
   try {
     const messages = await MyMessage.find({
       recipient: req.params.email,
@@ -632,7 +679,7 @@ router.get("/messages/:email/false", async (req, res) => {
 });
 
 // 유저 ID로 읽지 읽은 메시지 조회
-router.get("/messages/:email/true", async (req, res) => {
+router.get("/messages/:email/true", auth, requireSelf, async (req, res) => {
   try {
     const messages = await MyMessage.find({
       recipient: req.params.email,
@@ -645,10 +692,9 @@ router.get("/messages/:email/true", async (req, res) => {
 });
 
 // // 메시지 읽음 상태로 변경
-router.put("/messages/changestate", async (req, res) => {
+router.put("/messages/changestate", auth, async (req, res) => {
   try {
     let { ids } = req.body; // 클라이언트에서 전송한 메시지 IDs 배열 또는 단일 ID
-    console.log("받은 IDs:", ids);
 
     // IDs가 이중 배열일 경우 평탄화
     if (Array.isArray(ids[0])) {
@@ -662,7 +708,7 @@ router.put("/messages/changestate", async (req, res) => {
 
     // 문자열 IDs를 그대로 사용하여 업데이트
     const result = await MyMessage.updateMany(
-      { _id: { $in: ids } }, // IDs 배열에 포함된 메시지를 찾기 위한 조건
+      { _id: { $in: ids }, recipient: req.user.email }, // 본인이 받은 메시지만
       { $set: { isRead: true } }, // 업데이트할 내용
     );
 
@@ -678,9 +724,9 @@ router.put("/messages/changestate", async (req, res) => {
 });
 
 // 메시지 삭제
-router.post("/messages/delete", async (req, res) => {
+router.post("/messages/delete", auth, async (req, res) => {
   try {
-    const { ids, email } = req.body;
+    const { ids } = req.body;
 
     // IDs 배열이 제공되지 않았거나 비어있는 경우 오류 반환
     if (!Array.isArray(ids) || ids.length === 0) {
@@ -693,7 +739,7 @@ router.post("/messages/delete", async (req, res) => {
     }
 
     // 여러 메시지 삭제
-    const result = await MyMessage.deleteMany({ _id: { $in: ids } });
+    const result = await MyMessage.deleteMany({ _id: { $in: ids }, recipient: req.user.email });
 
     if (result.deletedCount === 0) {
       return res.status(404).json({ error: "No messages found to delete" });
@@ -701,7 +747,7 @@ router.post("/messages/delete", async (req, res) => {
 
     // 삭제 후 안 읽음 메시지 재조회
     const updatedMessages = await MyMessage.find({
-      recipient: email,
+      recipient: req.user.email,
       isRead: false,
     });
 
@@ -713,12 +759,19 @@ router.post("/messages/delete", async (req, res) => {
 });
 
 //메시지 보내기
-router.post("/messages", async (req, res) => {
-  console.log("Received request body:", req.body); // 요청 본문 로그 출력
-
+router.post("/messages", auth, async (req, res) => {
   const { club, recipient, sender, content, title } = req.body;
 
   try {
+    // 보낸 사람은 본인이어야 한다. 가입 축하·탈퇴·초대 쪽지만 모임 이름으로 보낼 수 있다
+    if (sender !== req.user.email) {
+      const clubDoc = await Club.findById(club);
+      const isClubMessage = clubDoc && clubDoc.title === sender && (recipient === req.user.email || clubDoc.admin === req.user.email);
+      if (!isClubMessage) {
+        return res.status(403).json({ message: "다른 사람 이름으로 메시지를 보낼 수 없습니다." });
+      }
+    }
+
     const newMessage = new MyMessage({
       club,
       recipient,
@@ -736,9 +789,8 @@ router.post("/messages", async (req, res) => {
 });
 
 // 유저 ID로 방문 클럽 조회
-router.get("/recentvisit/:email", async (req, res) => {
+router.get("/recentvisit/:email", auth, requireSelf, async (req, res) => {
   const email = req.params.email;
-  console.log("받아온 이메일:", email);
   try {
     // 해당 이메일로 RecentVisit 항목 조회
     const RecentVisitList = await RecentVisit.find({ email: email }).sort({ date: -1 }); // 내림차순으로 정렬 (가장 최근 메시지 먼저)
@@ -748,8 +800,6 @@ router.get("/recentvisit/:email", async (req, res) => {
       ...item.toObject(), // Mongoose 문서를 일반 객체로 변환
       clubCount: item.clubs.flat().filter((club) => typeof club === "number").length, // 중첩 배열 평탄화 후 숫자만 필터링하여 카운트
     }));
-    // responseData를 콘솔에 찍기
-    console.log("왜 안되는데:", responseData);
 
     // 데이터와 총 항목 수를 객체로 반환
     res.status(200).json({
@@ -761,8 +811,9 @@ router.get("/recentvisit/:email", async (req, res) => {
 });
 
 //최근 본 모임 저장
-router.post("/recentvisit", async (req, res) => {
-  let { clubs, email } = req.body;
+router.post("/recentvisit", auth, async (req, res) => {
+  let { clubs } = req.body;
+  const { email } = req.user;
 
   // clubs가 배열인지 확인하고, 배열이 아닐 경우 단일 값을 배열로 변환
   if (!Array.isArray(clubs)) {

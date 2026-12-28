@@ -159,6 +159,14 @@ userSchema.pre("save", async function (next) {
   next();
 });
 
+// 응답에 비밀번호 해시가 섞여 나가지 않게 한다
+userSchema.set("toJSON", {
+  transform: (doc, ret) => {
+    delete ret.password;
+    return ret;
+  },
+});
+
 // 비밀번호 비교 메서드 추가
 userSchema.methods.comparePassword = async function (plainPassword) {
   let user = this;

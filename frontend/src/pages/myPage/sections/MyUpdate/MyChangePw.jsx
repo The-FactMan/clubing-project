@@ -2,12 +2,10 @@ import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import axiosInstance from "../../../../utils/axios";
-import { useSelector } from "react-redux";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import CustomSnackbar from "../../../../components/auth/Snackbar";
 
 const MyChangePw = ({ view }) => {
-  const email = useSelector((state) => state.user?.userData?.user.email || {});
   const {
     register,
     handleSubmit,
@@ -16,6 +14,7 @@ const MyChangePw = ({ view }) => {
   } = useForm({ mode: "onChange" });
   const navigate = useNavigate();
 
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordCheck, setShowPasswordCheck] = useState(false);
 
@@ -42,8 +41,8 @@ const MyChangePw = ({ view }) => {
 
   const onSubmit = async (data) => {
     try {
-      const response = await axiosInstance.post(`/users/change-password`, {
-        email,
+      const response = await axiosInstance.put("/users/myPage/password", {
+        currentPassword: data.currentPassword,
         newPassword: data.password,
       });
       if (response.data.ok) {
@@ -57,7 +56,7 @@ const MyChangePw = ({ view }) => {
         setSnackbarOpen(true);
       }
     } catch (error) {
-      setSnackbarMessage("비밀번호 변경 중 오류가 발생했습니다.");
+      setSnackbarMessage(error.response?.data?.msg || "비밀번호 변경 중 오류가 발생했습니다.");
       setSnackbarSeverity("error");
       setSnackbarOpen(true);
     }
@@ -70,6 +69,22 @@ const MyChangePw = ({ view }) => {
 
   return (
     <div>
+      {/* 현재 비밀번호 */}
+      <div className="flex items-start mb-3">
+        <label htmlFor="currentPassword" className={`${labelCls} pt-2.5`}>
+          현재 비밀번호
+        </label>
+        <div className="flex-1">
+          <div className="relative">
+            <input id="currentPassword" type={showCurrentPassword ? "text" : "password"} placeholder="현재 비밀번호" {...register("currentPassword", { required: "필수 필드입니다." })} className={inputCls} />
+            <button type="button" onClick={() => setShowCurrentPassword(!showCurrentPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+              {showCurrentPassword ? <FiEyeOff size={16} /> : <FiEye size={16} />}
+            </button>
+          </div>
+          {errors.currentPassword && <p className="text-red-500 text-xs mt-1">{errors.currentPassword.message}</p>}
+        </div>
+      </div>
+
       {/* 비밀번호 */}
       <div className="flex items-start mb-3">
         <label htmlFor="password" className={`${labelCls} pt-2.5`}>

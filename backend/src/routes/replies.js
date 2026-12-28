@@ -9,23 +9,17 @@ const auth = require("../middleware/auth");
 router.post("/add/:postId", auth, async (req, res) => {
   try {
     const { postId } = req.params;
-    const { postType, writer, comment, parentReplyId } = req.body; // parentReplyId 추가
+    const { postType, comment, parentReplyId } = req.body; // parentReplyId 추가
 
-    if (!postId || !postType || !writer || !comment) {
+    if (!postId || !postType || !comment) {
       return res.status(400).json({ error: "모든 필드를 입력해주세요." });
     }
 
-    // User 모델에서 작성자 정보 확인 (닉네임으로 유저 찾기)
-    const user = await User.findOne({ nickName: writer });
-    if (!user) {
-      return res.status(404).json({ error: "작성자를 찾을 수 없습니다." });
-    }
-
-    // writer 필드에 닉네임 대신 이메일 저장
+    // 작성자는 로그인한 본인으로 저장
     const newReply = new Reply({
       postId,
       postType,
-      writer: user.email, // 이메일을 저장
+      writer: req.user.email,
       comment,
       parentReplyId: parentReplyId || null, // 대댓글일 경우 부모 댓글 ID 저장
       createdAt: moment().tz("Asia/Seoul").toDate(),
@@ -93,13 +87,6 @@ router.get("/:postId", async (req, res) => {
 router.delete("/delete/:replyId", auth, async (req, res) => {
   try {
     const { replyId } = req.params;
-    const { writer } = req.body; // 요청한 사용자의 닉네임을 req.body에서 가져옴
-
-    // 사용자의 닉네임으로 이메일을 찾아서 댓글 작성자와 비교
-    const user = await User.findOne({ nickName: writer });
-    if (!user) {
-      return res.status(404).json({ error: "해당 닉네임을 가진 사용자를 찾을 수 없습니다." });
-    }
 
     const reply = await Reply.findById(replyId);
     if (!reply) {
@@ -107,7 +94,7 @@ router.delete("/delete/:replyId", auth, async (req, res) => {
     }
 
     // 댓글 작성자가 요청한 사용자의 이메일과 일치하는지 확인
-    if (reply.writer !== user.email) {
+    if (reply.writer !== req.user.email) {
       return res.status(403).json({ error: "댓글을 삭제할 권한이 없습니다." });
     }
 
@@ -124,16 +111,10 @@ router.delete("/delete/:replyId", auth, async (req, res) => {
 router.put("/edit/:replyId", auth, async (req, res) => {
   try {
     const { replyId } = req.params;
-    const { writer, comment } = req.body; // 요청한 사용자의 닉네임과 수정할 댓글 내용을 req.body에서 가져옴
+    const { comment } = req.body;
 
-    if (!comment || !writer) {
+    if (!comment) {
       return res.status(400).json({ error: "모든 필드를 입력해주세요." });
-    }
-
-    // 사용자의 닉네임으로 이메일을 찾아서 댓글 작성자와 비교
-    const user = await User.findOne({ nickName: writer });
-    if (!user) {
-      return res.status(404).json({ error: "해당 닉네임을 가진 사용자를 찾을 수 없습니다." });
     }
 
     const reply = await Reply.findById(replyId);
@@ -142,7 +123,7 @@ router.put("/edit/:replyId", auth, async (req, res) => {
     }
 
     // 댓글 작성자가 요청한 사용자의 이메일과 일치하는지 확인
-    if (reply.writer !== user.email) {
+    if (reply.writer !== req.user.email) {
       return res.status(403).json({ error: "댓글을 수정할 권한이 없습니다." });
     }
 

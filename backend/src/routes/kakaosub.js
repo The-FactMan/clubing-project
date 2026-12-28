@@ -4,7 +4,6 @@ const axios = require("axios");
 
 router.post("/auth/callback", async (req, res) => {
   const { code } = req.body;
-  console.log("Received codea:", code);
   try {
     const response = await axios.post("https://kauth.kakao.com/oauth/token", null, {
       params: {
@@ -19,7 +18,6 @@ router.post("/auth/callback", async (req, res) => {
     });
 
     const accessToken = response.data.access_token;
-    console.log("Access Token:", response.data.access_token);
 
     res.json(response.data); // 액세스 토큰 클라이언트에 전달
   } catch (error) {

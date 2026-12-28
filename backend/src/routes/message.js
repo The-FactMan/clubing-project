@@ -1,21 +1,51 @@
 const Message = require("../models/Message");
 const ChattingRoom = require("../models/ChattingRoom");
+const Club = require("../models/Club");
+const { findUserByToken } = require("../middleware/auth");
+
+const isClubMember = async (clubId, email) => {
+  const club = await Club.findById(clubId);
+  return Boolean(club && club.members.includes(email));
+};
 
 module.exports = (io) => {
+  // 로그인한 회원만 연결한다
+  io.use(async (socket, next) => {
+    try {
+      const user = await findUserByToken(socket.request.cookies?.accessToken);
+      if (!user) return next(new Error("로그인이 필요합니다."));
+      socket.user = user;
+      next();
+    } catch (error) {
+      next(new Error("로그인이 필요합니다."));
+    }
+  });
+
   // 소켓 서버 연결 시 이벤트 처리
   io.on("connection", (socket) => {
     const clientIp = socket.handshake.address;
     console.log(`소켓 ID: ${socket.id}, 클라이언트 IP: ${clientIp}`);
 
     // 클라이언트가 특정 방에 입장할 때 처리
-    socket.on("joinRoom", ({ clubId }) => {
-      socket.join(clubId); // 클라이언트를 해당 방에 입장시킴
-      console.log(`${socket.id}가 방 ${clubId}에 입장했습니다.`);
+    socket.on("joinRoom", async (payload) => {
+      const clubId = String(payload?.clubId);
+      try {
+        if (!(await isClubMember(clubId, socket.user.email))) {
+          socket.emit("error", { message: "모임에 가입된 멤버만 채팅방에 접근할 수 있습니다." });
+          return;
+        }
+        socket.join(clubId); // 클라이언트를 해당 방에 입장시킴
+        console.log(`${socket.id}가 방 ${clubId}에 입장했습니다.`);
+      } catch (error) {
+        console.error("채팅방 입장 중 오류 발생:", error);
+      }
     });
 
     // 클라이언트가 메시지를 보낼 때 처리
-    socket.on("message", async ({ clubId, senderId, content, images }) => {
-      console.log("서버에서 수신한 메시지:", { clubId, senderId, content, images });
+    socket.on("message", async (payload) => {
+      const { content, images } = payload || {};
+      const clubId = String(payload?.clubId);
+      const senderId = socket.user._id.toString(); // 화면이 보낸 값 대신 로그인한 회원을 쓴다
 
       // 메시지 내용이 없고 이미지도 없으면 오류 처리
       if (!content && (!images || images.length === 0)) {
@@ -42,8 +72,8 @@ module.exports = (io) => {
         // 3. 참가자 목록에서 해당 사용자가 존재하는지 확인합니다.
         const isParticipant = chattingRoom.participants.some((participant) => participant.userId.toString() === senderId);
 
-        // 4. 사용자가 참가자 목록에 없으면 메시지를 보낼 수 없도록 처리합니다.
-        if (!isParticipant) {
+        // 4. 참가자가 아니거나 모임에서 나간 사용자는 메시지를 보낼 수 없도록 처리합니다.
+        if (!isParticipant || !(await isClubMember(clubId, socket.user.email))) {
           console.error(`사용자가 채팅방에 참가되어 있지 않습니다. senderId: ${senderId}`);
           // 클라이언트에 에러 메시지 전송
           socket.emit("error", {
@@ -64,7 +94,6 @@ module.exports = (io) => {
 
         // 메시지를 데이터베이스에 저장
         await newMessage.save();
-        console.log("메시지 저장 성공:", newMessage);
 
         // 방에 있는 모든 클라이언트에게 메시지 전송
         io.to(clubId).emit("message", newMessage);

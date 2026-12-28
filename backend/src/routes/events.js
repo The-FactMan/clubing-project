@@ -52,8 +52,16 @@ const upload = multer({
   },
 });
 
+// 이벤트는 사이트 관리자만 다룰 수 있다. auth 다음에 쓴다
+const requireSiteAdmin = (req, res, next) => {
+  if (req.user.roles !== 0) {
+    return res.status(403).json({ error: "관리자만 이용할 수 있습니다." });
+  }
+  next();
+};
+
 // 이미지 업로드 라우터
-router.post("/upload", upload.single("file"), (req, res) => {
+router.post("/upload", auth, requireSiteAdmin, upload.single("file"), (req, res) => {
   console.log("이미지 업로드 요청 받음");
   res.status(200).json(req.file);
 });
@@ -70,24 +78,9 @@ router.get("/image/:filename", (req, res) => {
   }
 });
 
-router.post("/newEvent", auth, async (req, res) => {
+router.post("/newEvent", auth, requireSiteAdmin, async (req, res) => {
   try {
-    // request body를 출력하여 전달된 데이터를 확인
-    console.log(req.body);
-
-    const { writer, title, content, cardImage, cardTitle, endTime } = req.body;
-
-    // writer가 있는지 확인
-    const user = await User.findOne({ email: writer });
-    if (!user) {
-      return res.status(404).json({ error: "User not found" });
-    }
-
-    // 관리자 권한 확인
-    const roleNumber = user.roles;
-    if (roleNumber !== 0) {
-      return res.status(403).json({ error: "관리자만 이용할 수 있습니다." });
-    }
+    const { title, content, cardImage, cardTitle, endTime } = req.body;
 
     // 제목과 내용이 제대로 전달되었는지 확인
     if (!title || !content) {
@@ -96,7 +89,7 @@ router.post("/newEvent", auth, async (req, res) => {
 
     // 새로운 이벤트 생성
     const newEvent = new Event({
-      writer: user._id,
+      writer: req.user._id,
       title,
       content,
       cardImage,
@@ -125,26 +118,10 @@ router.get("/", async (req, res) => {
 });
 
 // 이벤트 삭제 API
-router.delete("/:id", auth, async (req, res) => {
+router.delete("/:id", auth, requireSiteAdmin, async (req, res) => {
   const eventId = req.params.id;
-  const { email } = req.body; // request body에서 email 가져옴
-
-  console.log(`삭제 요청 받음: eventId=${eventId}, email=${email}`); // 디버그 로그 추가
 
   try {
-    // 사용자 정보 가져오기
-    const user = await User.findOne({ email });
-    if (!user) {
-      console.error("사용자를 찾을 수 없습니다.");
-      return res.status(404).json({ error: "사용자를 찾을 수 없습니다." });
-    }
-
-    // 관리자 권한 확인
-    if (user.roles !== 0) {
-      console.error("관리자 권한이 없습니다.");
-      return res.status(403).json({ error: "관리자만 삭제할 수 있습니다." });
-    }
-
     // 삭제할 이벤트 찾기
     const event = await Event.findById(eventId);
     if (!event) {
@@ -217,7 +194,7 @@ router.get("/:id", async (req, res) => {
 });
 
 // 이벤트 수정 API
-router.put("/:id", auth, async (req, res) => {
+router.put("/:id", auth, requireSiteAdmin, async (req, res) => {
   const eventId = Number(req.params.id); // eventId를 Number로 변환
   console.log("받은 eventId:", eventId); // eventId 확인
 
@@ -226,25 +203,9 @@ router.put("/:id", auth, async (req, res) => {
     return res.status(400).json({ error: "유효하지 않은 이벤트 ID입니다." });
   }
 
-  const { writer, title, content, cardTitle, cardImage, endTime } = req.body;
-  console.log("받은 데이터:", { writer, title, content, cardTitle, cardImage, endTime }); // 받은 요청 데이터를 로그
+  const { title, content, cardTitle, cardImage, endTime } = req.body;
 
   try {
-    // writer 이메일로 사용자 정보 가져오기
-    const user = await User.findOne({ email: writer });
-    console.log("찾은 사용자:", user); // 사용자 정보 확인
-
-    if (!user) {
-      console.log("사용자 찾기 실패:", writer); // 사용자 찾기 실패 로그
-      return res.status(404).json({ error: "사용자를 찾을 수 없습니다." });
-    }
-
-    // 관리자 권한 확인
-    if (user.roles !== 0) {
-      console.log("관리자 권한 없음:", user.roles); // 관리자 권한 실패 로그
-      return res.status(403).json({ error: "관리자만 수정할 수 있습니다." });
-    }
-
     // 수정할 이벤트 찾기 (Number 타입으로 조회)
     const event = await Event.findOne({ _id: eventId });
     console.log("찾은 이벤트:", event); // 수정할 이벤트 로그

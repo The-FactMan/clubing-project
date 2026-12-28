@@ -183,8 +183,8 @@ const RegisterPage = () => {
       } else {
         setVerifyErr(res.data.msg);
       }
-    } catch {
-      setVerifyErr("인증번호가 틀렸습니다.");
+    } catch (e) {
+      setVerifyErr(e.response?.data?.msg || "인증 중 오류가 발생했습니다.");
     }
   };
 

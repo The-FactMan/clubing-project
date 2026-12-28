@@ -3,12 +3,6 @@ import { FiPhone } from "react-icons/fi";
 import Modal from "../../../components/common/Modal";
 import axiosInstance from "../../../utils/axios";
 
-const maskEmail = (email) => {
-  const [local, domain] = email.split("@");
-  if (!domain) return email;
-  return `${local.slice(0, 4)}****@${domain}`;
-};
-
 const formatPhone = (v) => {
   const n = v.replace(/\D/g, "");
   if (n.length <= 3) return n;
@@ -56,7 +50,7 @@ const FindEmailPage = ({ open, onClose }) => {
             <p className="text-sm font-nanum-bold text-gray-700 mb-1">조회된 이메일:</p>
             {emails.map((e, i) => (
               <p key={i} className="text-sm text-primary-700 font-semibold">
-                {maskEmail(e)}
+                {e}
               </p>
             ))}
           </div>

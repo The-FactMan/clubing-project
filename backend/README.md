@@ -7,8 +7,9 @@ Express.js + MongoDB 기반 REST API 서버 및 Socket.io 실시간 서버입니
 ## 실행
 
 ```bash
-npm install
-npm start   # http://localhost:4000
+npm ci
+cp .env.example .env   # 복사한 뒤 값 채우기
+npm start              # http://localhost:4000
 ```
 
 ---
@@ -32,7 +33,8 @@ backend/src/
 │   ├── gallery.js        # 사진첩 이미지 CRUD
 │   └── board.js          # 게시판 글/투표 CRUD
 └── middleware/
-    └── auth.js           # JWT 검증 미들웨어
+    ├── auth.js           # JWT 검증 미들웨어
+    └── clubRole.js       # 모임장·매니저 확인 미들웨어
 ```
 
 ---
@@ -61,16 +63,27 @@ backend/src/
 | `GET`    | `/home/recommend`        | 관심사/지역 기반 추천 모임      |
 | `POST`   | `/addMember/:clubId`     | 모임 가입                       |
 | `POST`   | `/cencellMember/:clubId` | 모임 탈퇴                       |
-| `DELETE` | `/delete/:clubId`        | 모임 삭제                       |
+| `DELETE` | `/delete/:clubId`        | 모임 삭제 (모임장만)            |
 
 ### 정기모임 (`/meetings`)
 
-| 메서드 | 경로                  | 설명                  |
-| ------ | --------------------- | --------------------- |
-| `GET`  | `/`                   | 날짜별 정모 목록      |
-| `GET`  | `/category/:category` | 카테고리별 정모 목록  |
-| `GET`  | `/suggestForUser`     | 맞춤 추천 정모        |
-| `POST` | `/join/:meetingId`    | 정모 참석 / 취소 토글 |
+| 메서드   | 경로                  | 설명                   |
+| -------- | --------------------- | ---------------------- |
+| `GET`    | `/`                   | 날짜별 정모 목록       |
+| `GET`    | `/category/:category` | 카테고리별 정모 목록   |
+| `GET`    | `/suggestForUser`     | 맞춤 추천 정모         |
+| `POST`   | `/create`             | 정모 만들기 (모임장만) |
+| `POST`   | `/join/:meetingId`    | 정모 참석 / 취소 토글  |
+| `DELETE` | `/delete/:meetingId`  | 정모 삭제 (모임장만)   |
+
+### 비밀번호 (`/users`)
+
+| 메서드 | 경로               | 설명                                                                             |
+| ------ | ------------------ | -------------------------------------------------------------------------------- |
+| `POST` | `/email-auth`      | 인증번호 메일 발송. 응답의 `codeId`를 다음 단계에 보낸다                         |
+| `POST` | `/verifyAuth`      | 인증번호 확인. 인증번호 하나에 5번까지 입력할 수 있다                            |
+| `POST` | `/change-password` | 비밀번호 찾기. 인증을 마친 `codeId`가 있어야 하고 인증 뒤 10분 안에 한 번만 쓴다 |
+| `PUT`  | `/myPage/password` | 로그인한 회원의 비밀번호 변경. 현재 비밀번호를 확인한다                          |
 
 ---
 
@@ -125,11 +138,21 @@ GET /clubs/chatrooms/:clubId/messages/around?timestamp=2024-01-15T10:00:00Z
 | `message` (on)   | 서버 → 클라 | 실시간 메시지 수신 |
 | `error`          | 서버 → 클라 | 에러 알림          |
 
+연결할 때 로그인 쿠키(`accessToken`)를 확인합니다. 모임 회원만 입장할 수 있고, 보낸 사람은 화면이 보낸 값이 아니라 연결한 회원으로 저장합니다.
+
 ---
 
 ## 인증
 
-모든 API 엔드포인트는 `auth` 미들웨어를 통해 JWT 검증 후 `req.user`에 사용자 정보를 주입합니다.
+쓰기 요청과 개인 정보 조회는 `auth` 미들웨어로 JWT를 검증하고 `req.user`에 사용자 정보를 넣습니다. 작성자와 권한은 요청 본문의 값이 아니라 `req.user`로 판단합니다. 모임·글 목록처럼 로그인하지 않아도 볼 수 있는 조회와 가입·로그인에는 쓰지 않습니다.
+
+| 할 수 있는 사람 | 작업                                                    |
+| --------------- | ------------------------------------------------------- |
+| 모임장          | 모임 수정·삭제, 초대, 매니저 위임, 정기모임 만들기·삭제 |
+| 모임장, 매니저  | 회원 추방                                               |
+| 모임 회원       | 글·투표·사진 올리기, 채팅                               |
+| 작성자          | 글·투표·댓글 수정과 삭제 (사진은 모임장도 가능)         |
+| 사이트 관리자   | 이벤트 등록·수정·삭제                                   |
 
 ```js
 // 채팅 접근 권한: 모임 멤버 + 채팅방 참가자 동시 확인

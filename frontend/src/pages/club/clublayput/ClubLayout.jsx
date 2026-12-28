@@ -25,7 +25,8 @@ function ClubLayout() {
   }, [dispatch, clubNumber]);
 
   useEffect(() => {
-    if (getClub.clubs && user.email) {
+    // 모임 정보가 도착하기 전에는 clubs가 빈 객체라 members가 없다
+    if (getClub.clubs?.members && user.email) {
       setJoinHandler(!getClub.clubs.members.includes(user.email));
     }
   }, [getClub, user.email, clubNumber]);

@@ -94,12 +94,31 @@ const ChatPage = () => {
   // message 리스너를 connect 밖에서 한 번만 등록 → 재연결 시 리스너 중복 방지
   useEffect(() => {
     const baseURL = axiosInstance.defaults.baseURL;
-    const newSocket = io(baseURL);
+    const newSocket = io(baseURL, { withCredentials: true });
+    let isClosed = false;
+    let isRetried = false;
     setSocket(newSocket);
 
     newSocket.on("connect", () => {
       console.log("소켓 연결됨");
+      isRetried = false;
       newSocket.emit("joinRoom", { clubId: clubNumber });
+    });
+
+    // 로그인 토큰이 만료돼 거부되면 자동 재연결이 되지 않는다. 토큰을 갱신하고 한 번만 다시 연결한다
+    newSocket.on("connect_error", async () => {
+      if (newSocket.active) return; // 네트워크 문제는 socket.io가 알아서 다시 연결한다
+      try {
+        if (isRetried) throw new Error("재연결 실패");
+        isRetried = true;
+        await axiosInstance.get("/users/auth");
+        if (!isClosed) newSocket.connect();
+      } catch (error) {
+        if (isClosed) return;
+        setSnackbarMessage("채팅 서버에 연결하지 못했습니다. 다시 로그인해 주세요.");
+        setSnackbarSeverity("error");
+        setSnackbarOpen(true);
+      }
     });
 
     newSocket.on("message", (msg) => {
@@ -116,7 +135,9 @@ const ChatPage = () => {
     });
 
     return () => {
+      isClosed = true;
       newSocket.off("connect");
+      newSocket.off("connect_error");
       newSocket.off("message");
       newSocket.off("error");
       newSocket.close();

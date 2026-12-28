@@ -21,8 +21,6 @@ router.post("/login", async (req, res) => {
         "Content-Type": "application/x-www-form-urlencoded",
       },
     });
-    console.log("리플레시 토큰도 있어?", response.data.refresh_token);
-    console.log("토큰도 있어?", response.data.access_token);
     const accessToken = response.data.access_token;
     const refreshToken = response.data.refresh_token;
 
@@ -46,21 +44,17 @@ router.post("/login", async (req, res) => {
       Authorization: `Bearer ${accessToken}`,
     };
 
-    console.log("헤더값:", headers);
-
     const userInfoResponse = await axios.get("https://kapi.kakao.com/v2/user/me", {
       headers,
     });
 
     const userInfo = userInfoResponse.data;
-    console.log("User Info:", userInfo);
 
     // 사용자 데이터베이스에 사용자 등록/업데이트
     const user = await User.findOne({ email: userInfo.kakao_account.email });
 
     if (!user) {
       // 사용자가 없으면 이메일 정보를 쿼리 파라미터로 포함하여 리디렉션
-      console.log(`회원정보 없어서 이동 중: ${userInfo.kakao_account.email}`);
       const email = userInfo.kakao_account.email;
       return res.status(200).json({ redirectUrl: `http://localhost:3000/snsregister?email=${email}` });
     }
